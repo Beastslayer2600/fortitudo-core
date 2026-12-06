@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { callerOf } from "@/jobs/service-auth";
-import { isFailure, submit } from "@/review/queue";
+import { isFailure, listPending, pendingSummary, submit } from "@/review/queue";
 
 export const dynamic = "force-dynamic";
 
@@ -19,4 +19,14 @@ export async function POST(req: Request) {
   const made = await submit(db(), body.action, body.payload);
   if (isFailure(made)) return NextResponse.json({ error: made.error }, { status: made.status });
   return NextResponse.json(made, { status: 201 });
+}
+
+// GET /api/approvals?status=pending  ->  { items: { id, company, subject, createdAt }[] }
+// The front desk and the owner. Read only, and only a short summary: no
+// address and no email body leave the review page.
+export async function GET(req: Request) {
+  const caller = await callerOf(req);
+  if (caller !== "frontdesk" && caller !== "owner") return NextResponse.json({ error: "Not allowed." }, { status: 401 });
+  if ((new URL(req.url).searchParams.get("status") ?? "pending") !== "pending") return NextResponse.json({ error: "status must be pending." }, { status: 400 });
+  return NextResponse.json({ items: pendingSummary(await listPending(db())) });
 }

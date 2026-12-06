@@ -59,6 +59,14 @@ export async function submit(db: Db, action: unknown, payload: unknown): Promise
 }
 
 export const listPending = (db: Db) => db.select().from(approvals).where(eq(approvals.status, "pending")).orderBy(desc(approvals.createdAt));
+/** What the front desk may see: who and what, never the address or the body. */
+export function pendingSummary(rows: { id: string; payload: unknown; createdAt: Date }[]) {
+  return rows.map((r) => {
+    const p = r.payload as Partial<OutreachPayload>;
+    return { id: r.id, company: String(p.company ?? ""), subject: String(p.subject ?? ""), createdAt: r.createdAt.toISOString() };
+  });
+}
+
 /** Decide a pending item once. A decided item never changes. */
 export async function decide(db: Db, id: string, decision: "approved" | "rejected"): Promise<{ ok: true } | Failure> {
   if (!UUID.test(id)) return { error: "Unknown item.", status: 404 };

@@ -2,7 +2,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { decide, isFailure, listPending, submit } from "../src/review/queue";
+import { decide, isFailure, listPending, pendingSummary, submit } from "../src/review/queue";
 
 function check(label: string, ok: boolean) {
   if (!ok) throw new Error(`FAILED: ${label}`);
@@ -23,6 +23,8 @@ async function main() {
   check("oversize body refused", isFailure(await submit(db, "outreach_email", { ...good, body: "x".repeat(6001) })));
   check("nothing extra was queued", (await listPending(db)).length === 1);
 
+  const sum = pendingSummary(await listPending(db));
+  check("the summary shows company and subject only", sum.length === 1 && sum[0]!.company === "Payco" && !JSON.stringify(sum).includes("payco.co.za") && !JSON.stringify(sum).includes("short note"));
   const id = (made as { id: string }).id;
   check("bad id is unknown", isFailure(await decide(db, "nope", "approved")));
   check("owner can approve", !isFailure(await decide(db, id, "approved")) && (await listPending(db)).length === 0);
