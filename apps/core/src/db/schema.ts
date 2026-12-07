@@ -152,6 +152,22 @@ export const approvals = pgTable("approvals", {
   createdAt: createdAt(),
 });
 
+// The lead engine's latest ranked list, pushed from the machine it runs on.
+// Replaced in full on every push, so an opted-out company disappears with the
+// next one. Business facts only: no address, no person, no draft text.
+export const leadSnapshots = pgTable("lead_snapshots", {
+  domain: text("domain").primaryKey(),
+  name: text("name").notNull(),
+  segment: text("segment").notNull(),
+  track: text("track").notNull(),
+  total: integer("total"),
+  need: text("need").notNull().default(""),
+  reason: text("reason").notNull().default(""),
+  suggested: text("suggested").notNull().default(""),
+  rank: integer("rank").notNull(),
+  pushedAt: timestamp("pushed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const agentRuns = pgTable("agent_runs", {
   id: id(),
   face: text("face").notNull(),
