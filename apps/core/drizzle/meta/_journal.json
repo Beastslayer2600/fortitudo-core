@@ -43,6 +43,13 @@
       "when": 1794903153917,
       "tag": "0005_worker_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796635648025,
+      "tag": "0006_lead_snapshots",
+      "breakpoints": true
     }
   ]
 }
