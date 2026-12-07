@@ -24,6 +24,12 @@ async function main() {
   check("filtered by segment", (await list(db, { segment: "fintech" })).length === 1);
   await replaceAll(db, [lead("other.co.za")] as never);
   check("a new push replaces the old list, so an opted-out company disappears", (await list(db, {})).map((l) => l.domain).join() === "other.co.za");
+  await replaceAll(db, [lead("other.co.za", "ecommerce", { total: 55 }), lead("new.co.za")] as never);
+  const again = await list(db, {});
+  check("pushing the same domain again updates it in place and keeps the new order", again.map((l) => l.domain).join() === "other.co.za,new.co.za" && again[0].total === 55);
+  await replaceAll(db, [] as never);
+  check("an empty push clears the list", (await list(db, {})).length === 0);
+  await replaceAll(db, [lead("other.co.za")] as never);
   check("limit is bounded", (await list(db, { limit: 999 })).length === 1);
   console.log("lead snapshot checks passed");
 }

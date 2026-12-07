@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { leadSnapshots } from "@/db/schema";
 import { clientDetail } from "@/jobs/guard";
@@ -49,12 +49,25 @@ export function checkPush(body: unknown): Lead[] | Failure {
   return out;
 }
 
-/** Replace the whole list. Anything not pushed again is gone. */
+/**
+ * Replace the whole list, in one statement. The Neon HTTP driver used in production
+ * has no transactions, and one statement is atomic on its own: new rows are upserted,
+ * then every row that was not in this push is removed.
+ */
 export async function replaceAll(db: Db, leads: Lead[]): Promise<number> {
-  await db.transaction(async (tx) => {
-    await tx.delete(leadSnapshots);
-    if (leads.length) await tx.insert(leadSnapshots).values(leads.map((l, i) => ({ ...l, rank: i + 1 })));
-  });
+  const rows = JSON.stringify(leads.map((l, i) => ({ ...l, rank: i + 1 })));
+  await db.execute(sql`
+    WITH incoming AS (
+      SELECT x.* FROM jsonb_to_recordset(${rows}::jsonb)
+        AS x(domain text, name text, segment text, track text, total integer, need text, reason text, suggested text, rank integer)
+    ), upserted AS (
+      INSERT INTO lead_snapshots (domain, name, segment, track, total, need, reason, suggested, rank, pushed_at)
+      SELECT domain, name, segment, track, total, need, reason, suggested, rank, now() FROM incoming
+      ON CONFLICT (domain) DO UPDATE SET name = EXCLUDED.name, segment = EXCLUDED.segment, track = EXCLUDED.track, total = EXCLUDED.total,
+        need = EXCLUDED.need, reason = EXCLUDED.reason, suggested = EXCLUDED.suggested, rank = EXCLUDED.rank, pushed_at = now()
+      RETURNING domain
+    )
+    DELETE FROM lead_snapshots WHERE domain NOT IN (SELECT domain FROM upserted)`);
   return leads.length;
 }
 
