@@ -1,12 +1,18 @@
 import { signIn } from "@/auth";
+import { CoreOrb } from "@/components/core-orb";
+import { CoreBackdrop } from "@/components/shell";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   return (
-    <main className="flex min-h-dvh flex-col justify-center gap-10 px-gutter">
+    <main className="login">
+      <CoreBackdrop />
+      <CoreOrb state="online" size={120} />
       <div className="flex flex-col gap-4">
         <p className="label">Fortitudo</p>
-        <h1 className="text-display leading-tight text-headline">Strength to build it, patience to keep it.</h1>
+        <h1 className="hero-line text-headline">
+          Strength to <em>build</em> it, patience to keep it.
+        </h1>
         <div className="h-px w-16 bg-gold" />
       </div>
       {error ? <p className="text-sm text-muted">That account is not allowed in.</p> : null}
@@ -16,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           await signIn("github", { redirectTo: "/" });
         }}
       >
-        <button type="submit" className="min-h-11 rounded-sm border border-line px-6 text-sm text-text transition-colors hover:border-muted">
+        <button type="submit" className="btn-gold">
           Sign in with GitHub
         </button>
       </form>

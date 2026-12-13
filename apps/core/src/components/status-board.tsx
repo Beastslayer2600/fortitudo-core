@@ -47,33 +47,58 @@ export function StatusBoard({ refreshKey }: { refreshKey: number }) {
   }, [refreshKey]);
 
   if (failed && !board) return <p className="label">Status unavailable · the core is not answering</p>;
-  if (!board) return <p className="label">Loading status</p>;
+  if (!board)
+    return (
+      <div className="board board-loading" aria-busy="true">
+        <i />
+        <i />
+        <i />
+      </div>
+    );
 
   const jobs = [...board.jobs].sort((a, b) => ORDER[a.status] - ORDER[b.status]).slice(0, 8);
   const open = board.jobs.filter((j) => j.status === "queued" || j.status === "running").length;
+  const done = board.jobs.filter((j) => j.status === "done").length;
+  const failedN = board.jobs.filter((j) => j.status === "failed").length;
   return (
-    <details className="max-w-prose" open={open > 0 || board.drafts.length > 0}>
-      <summary className="label cursor-pointer">
-        Status · {open} open · {board.drafts.length} draft{board.drafts.length === 1 ? "" : "s"} waiting{failed ? " · out of date" : ""}
+    <details className="board" open={open > 0 || board.drafts.length > 0}>
+      <summary>
+        <span className="board-t">Status</span>
+        <span className="board-stats">
+          <b data-k="open">{open}</b> open
+          <b data-k="done">{done}</b> done
+          {failedN ? (
+            <>
+              <b data-k="failed">{failedN}</b> failed
+            </>
+          ) : null}
+          {failed ? <em>out of date</em> : null}
+        </span>
+        <svg className="board-chev" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </summary>
-      <ul className="mt-3 flex flex-col gap-2 text-sm">
-        {jobs.length === 0 ? <li className="text-muted">No jobs yet.</li> : null}
-        {jobs.map((j) => (
-          <li key={j.id} className="flex gap-3">
-            <span className="label w-16 shrink-0">{j.status}</span>
-            <Link href={`/jobs/${j.id}`} className="text-text hover:underline">
-              {j.agent}: {j.task.length > 70 ? `${j.task.slice(0, 67)}...` : j.task}
+      <ul className="board-list">
+        {jobs.length === 0 ? <li className="board-empty">No jobs yet. Ask the front desk for something and it lands here.</li> : null}
+        {jobs.map((j, i) => (
+          <li key={j.id} style={{ ["--i" as string]: i }}>
+            <Link href={`/jobs/${j.id}`} className="job" data-status={j.status}>
+              <span className="job-dot" aria-hidden="true" />
+              <span className="job-s">{j.status}</span>
+              <span className="job-a">{j.agent}</span>
+              <span className="job-t">{j.task}</span>
             </Link>
           </li>
         ))}
-        {board.drafts.length > 0 ? (
-          <li>
-            <Link href="/drafts" className="label !text-gold hover:underline">
-              {board.drafts.length} draft{board.drafts.length === 1 ? "" : "s"} waiting for you · open
-            </Link>
-          </li>
-        ) : null}
       </ul>
+      {board.drafts.length > 0 ? (
+        <Link href="/drafts" className="board-drafts">
+          <span>
+            <b>{board.drafts.length}</b> draft{board.drafts.length === 1 ? "" : "s"} waiting for you
+          </span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      ) : null}
     </details>
   );
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { CoreOrb, type OrbState } from "@/components/core-orb";
 import { StatusBoard } from "@/components/status-board";
 import { FRONTDESK_STORE, normalizeBaseUrl, parseSseChunk, toolNote } from "@/lib/frontdesk";
 
@@ -48,15 +49,15 @@ function loadFrontDesk(): string | null {
 function ToolNote({ call }: { call: ToolCall }) {
   if (call.name === "save_draft" && call.ok && call.note) {
     return (
-      <Link href={`/drafts/${call.note}`} className="label !text-gold hover:underline">
+      <Link href={`/drafts/${call.note}`} className="tool tool-gold">
         Draft saved · open
       </Link>
     );
   }
-  if (call.name === "read_content" && call.ok) return <span className="label">Read content</span>;
-  if (call.name === "hand_off" && call.ok) return <span className="label !text-gold">Handed off{call.note ? ` · ${call.note}` : ""}</span>;
-  if ((call.name === "get_status" || call.name === "get_job") && call.ok) return <span className="label">Checked status</span>;
-  return <span className="label">{call.allowed ? `${call.name} failed` : `${call.name} refused`}</span>;
+  if (call.name === "read_content" && call.ok) return <span className="tool">Read content</span>;
+  if (call.name === "hand_off" && call.ok) return <span className="tool tool-gold">Handed off{call.note ? ` · ${call.note}` : ""}</span>;
+  if ((call.name === "get_status" || call.name === "get_job") && call.ok) return <span className="tool">Checked status</span>;
+  return <span className="tool tool-bad">{call.allowed ? `${call.name} failed` : `${call.name} refused`}</span>;
 }
 
 export function Chat() {
@@ -218,87 +219,121 @@ export function Chat() {
   }
 
   const offline = !!frontDesk && link === "offline";
+  const orb: OrbState = busy ? "busy" : !frontDesk ? "core" : link === "online" ? "online" : link === "offline" ? "offline" : "checking";
+  const STATE_T: Record<OrbState, string> = { busy: "Working", core: "Core agent", online: "Online", offline: "Offline", checking: "Checking" };
+  const STATE_S: Record<OrbState, string> = {
+    busy: frontDesk ? "The front desk is replying." : "Running on your PC. This can take a minute or two.",
+    core: "Talking to the core's own agent. Add the front desk to reach your laptop.",
+    online: "Your laptop's front desk is listening.",
+    offline: "Your laptop is closed or out of reach. The status board still reads from the core.",
+    checking: "Reaching your laptop…",
+  };
+  const IDEAS = ["Give me five angles for a guide on emergency funds", "Draft page copy for the Fortitudo Studio homepage", "What is already written and waiting in drafts?"];
 
   return (
-    <main className="flex flex-1 flex-col px-gutter">
-      <div className="flex flex-1 flex-col gap-10 py-10">
-        <section className="flex max-w-prose flex-col gap-4" aria-label="Front desk">
-          <div className="flex items-baseline gap-4">
-            <p className="label">
-              {frontDesk ? (link === "online" ? "Front desk · online" : link === "offline" ? "Front desk offline" : "Front desk · checking") : "The agent"}
+    <main className="chat">
+      <div className="chat-scroll">
+        <section className="cmd" aria-label="Front desk" data-state={orb}>
+          <CoreOrb state={orb} size={84} />
+          <div className="cmd-text">
+            <p className="label">{frontDesk ? "Front desk" : "The agent"}</p>
+            <p className="cmd-state" aria-live="polite">
+              <span className="cmd-dot" aria-hidden="true" />
+              {STATE_T[orb]}
             </p>
-            <button type="button" onClick={() => setSettingsOpen((o) => !o)} className="label hover:text-text" aria-expanded={settingsOpen}>
-              {settingsOpen ? "Close" : "Front desk setting"}
-            </button>
+            <p className="cmd-sub">{STATE_S[orb]}</p>
           </div>
-          {settingsOpen ? (
-            <form onSubmit={saveFrontDesk} className="flex flex-col gap-3">
-              <label htmlFor="frontdesk-url" className="text-sm text-muted">
-                Front desk address. The https address Tailscale Serve gives your laptop. Leave empty to chat with the core&apos;s own agent.
-              </label>
-              <input
-                id="frontdesk-url"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="https://laptop.your-tailnet.ts.net"
-                className="min-h-11 rounded-sm border border-line bg-surface px-4 py-3 text-base text-text placeholder:text-muted focus:border-muted focus:outline-none"
-              />
-              {urlError ? <p className="text-sm text-muted">{urlError}</p> : null}
-              <div className="flex gap-4">
-                <button type="submit" className="min-h-11 rounded-sm border border-line px-5 text-sm text-text hover:border-muted">
-                  Save
-                </button>
-                {frontDesk ? (
-                  <button type="button" onClick={clearFrontDesk} className="min-h-11 px-3 text-sm text-muted hover:text-text">
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-            </form>
-          ) : null}
-          {offline ? (
-            <p className="text-sm text-muted">
-              The front desk can&apos;t be reached, so it is not taking messages. The status board still reads from the core.
-            </p>
-          ) : null}
-          <StatusBoard refreshKey={boardKey} />
+          <button type="button" onClick={() => setSettingsOpen((o) => !o)} className="cmd-gear" aria-expanded={settingsOpen} aria-label={settingsOpen ? "Close front desk setting" : "Front desk setting"} title="Front desk setting">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </button>
         </section>
 
-        {turns.length === 0 ? (
-          <div className="flex max-w-prose flex-col gap-4 pt-[4vh]">
-            <h1 className="text-display leading-tight text-headline">What are we building today?</h1>
-            <p className="text-muted">
-              Ask for angles on a guide, a draft of page copy, or a look at what is already written. Drafts land in Drafts. You publish.
-            </p>
-          </div>
-        ) : (
-          turns.map((turn, i) => (
-            <div key={i} className={`rise flex max-w-prose flex-col gap-2 ${turn.role === "user" ? "self-end text-right" : ""}`}>
-              <p className="label">{turn.role === "user" ? "You" : "Fortitudo"}</p>
-              <p className={`whitespace-pre-wrap leading-relaxed ${turn.role === "user" ? "text-muted" : turn.failed ? "text-muted" : "text-text"}`}>
-                {turn.text}
-              </p>
-              {turn.tools?.length ? (
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {turn.tools.map((call, j) => (
-                    <ToolNote key={j} call={call} />
-                  ))}
-                </div>
+        {settingsOpen ? (
+          <form onSubmit={saveFrontDesk} className="glass settings rise">
+            <label htmlFor="frontdesk-url" className="text-sm text-muted">
+              Front desk address. The https address Tailscale Serve gives your laptop. Leave empty to chat with the core&apos;s own agent.
+            </label>
+            <input
+              id="frontdesk-url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="https://laptop.your-tailnet.ts.net"
+              className="field"
+            />
+            {urlError ? <p className="text-sm text-muted">{urlError}</p> : null}
+            <div className="flex gap-3">
+              <button type="submit" className="btn-gold">
+                Save
+              </button>
+              {frontDesk ? (
+                <button type="button" onClick={clearFrontDesk} className="btn-ghost">
+                  Remove
+                </button>
               ) : null}
             </div>
-          ))
+          </form>
+        ) : null}
+
+        <StatusBoard refreshKey={boardKey} />
+
+        {turns.length === 0 ? (
+          <div className="hero">
+            <h1>
+              What are we <em>building</em> today?
+            </h1>
+            <p>Ask for angles on a guide, a draft of page copy, or a look at what is already written. Drafts land in Drafts. You publish.</p>
+            <div className="ideas">
+              {IDEAS.map((idea, i) => (
+                <button key={idea} type="button" className="idea" style={{ ["--i" as string]: i }} onClick={() => setDraft(idea)} disabled={offline}>
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="thread">
+            {turns.map((turn, i) => {
+              const live = busy && i === turns.length - 1 && turn.role === "assistant";
+              return (
+                <div key={i} className={`msg ${turn.role === "user" ? "msg-me" : "msg-ai"}${turn.failed ? " msg-failed" : ""}`}>
+                  {turn.role === "assistant" ? <CoreOrb state={turn.failed ? "offline" : live ? "busy" : "online"} size={28} /> : null}
+                  <div className="msg-body">
+                    <p className="msg-who">{turn.role === "user" ? "You" : "Fortitudo"}</p>
+                    <p className={`msg-text${live ? " streaming" : ""}`}>{turn.text}</p>
+                    {turn.tools?.length ? (
+                      <div className="tools">
+                        {turn.tools.map((call, j) => (
+                          <ToolNote key={j} call={call} />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
-        {busy ? (
-          <p className="label rise">{frontDesk ? "Front desk is replying" : "Working on your PC · this can take a minute or two"}</p>
+        {busy && turns[turns.length - 1]?.role !== "assistant" ? (
+          <div className="thinking rise" role="status">
+            <span className="thinking-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            {frontDesk ? "Front desk is replying" : "Working on your PC · this can take a minute or two"}
+          </div>
         ) : null}
         <div ref={end} />
       </div>
 
-      <form onSubmit={send} className="sticky bottom-0 flex items-end gap-4 border-t border-line bg-base pt-4 pb-6">
+      <form onSubmit={send} className="composer" data-off={offline || undefined}>
         <label htmlFor="message" className="sr-only">
           Message
         </label>
@@ -309,14 +344,12 @@ export function Chat() {
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKey}
           placeholder={offline ? "Front desk offline" : frontDesk ? "Write to the front desk" : "Write to the agent"}
-          className="max-h-48 min-h-11 flex-1 resize-none rounded-sm border border-line bg-surface px-4 py-3 text-base text-text placeholder:text-muted focus:border-muted focus:outline-none [field-sizing:content]"
+          className="composer-in [field-sizing:content]"
         />
-        <button
-          type="submit"
-          disabled={busy || !draft.trim() || offline}
-          className="min-h-11 rounded-sm border border-line px-5 text-sm text-text transition-colors hover:border-muted disabled:text-muted disabled:hover:border-line"
-        >
-          Send
+        <button type="submit" disabled={busy || !draft.trim() || offline} className="composer-send" aria-label="Send">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       </form>
     </main>

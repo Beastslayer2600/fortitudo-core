@@ -1,6 +1,8 @@
 @import "tailwindcss";
 /* The app reads colour, type, spacing, radius and motion only from the shared tokens. */
 @import "@fortitudo/tokens/tokens.css";
+/* The Core face: this private app's bolder finish (see the note at the top of core.css). */
+@import "./core.css";
 
 @layer base {
   html {

@@ -5,6 +5,10 @@ One shared backend for every Fortitudo face: one database, one agent, one login.
 - `apps/core` — the Next.js app: the front door PWA (chat, drafts), the agent gateway at `POST /api/agent`, and `/admin`.
 - `packages/tokens` — the shared design tokens. Edit `src/index.ts`, then run `pnpm --filter @fortitudo/tokens build` to regenerate `tokens.css`.
 
+## The Core face
+
+This app is private, so it takes a deliberate exception to the root brand rules in `packages/tokens`: gold may glow, the background has grain and slow rings, and the Core orb moves with the front desk's state. All of it lives in `apps/core/src/app/core.css` and `components/core-orb.tsx`; the shared tokens are unchanged, so public faces keep the strict rules. Every animation stops under `prefers-reduced-motion`.
+
 ## Rules that hold everywhere
 
 - No Liberty client data in this repo or its database, and no tool that can read it.
