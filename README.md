@@ -67,3 +67,9 @@ pnpm install
 pnpm --filter @fortitudo/core db:verify   # migrations, seed, schema rules, agent guard rails and the PC proxy, all offline
 pnpm typecheck
 ```
+
+## Signal
+
+The **Signal** page (owner only) shows your machines and your money in one place: how many workers are online (with a link to pause or resume them), whether the Signal factory on the PC is checking in, today's and this week's USDC earnings, each product's sales, the ideas queue with **Approve** / **Reject**, and the daily report. It is the same ideas queue as the Signal phone app, Telegram and fortitudo-local.
+
+Set `SIGNAL_URL` and `SIGNAL_ADMIN_TOKEN` in Vercel (see `.env.example`). The token is used on the server only and never reaches the browser; the page sends nothing to Signal but an idea id and approve/reject.
