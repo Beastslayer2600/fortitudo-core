@@ -31,7 +31,7 @@ function greeting(now: Date) {
 }
 
 export default async function TodayPage() {
-  const user = await requireOwner();
+  await requireOwner();
   const d = db();
   const now = new Date();
 
@@ -66,7 +66,8 @@ export default async function TodayPage() {
   const workers = machines?.workers.filter((w) => !w.revokedAt) ?? [];
   const online = workers.filter((w) => w.online).length;
   const needs = (approvals?.length ?? 0) + (drafts?.length ?? 0) + ideasWaiting;
-  const name = user.email.split("@")[0]?.split(/[._]/)[0] ?? "";
+  // Who to greet. Set OWNER_NAME in Vercel to change it.
+  const name = (process.env.OWNER_NAME ?? "Gert").trim();
 
   return (
     <Shell active="today">
@@ -75,9 +76,9 @@ export default async function TodayPage() {
           <p className="label">{day.format(now)}</p>
           <h1 className="font-serif text-2xl text-headline">
             {greeting(now)}
-            {name ? `, ${name[0]!.toUpperCase()}${name.slice(1)}` : ""}.
+            {name ? `, ${name}` : ""}.
           </h1>
-          <p className="text-sm text-muted">{needs ? `${needs} thing${needs === 1 ? "" : "s"} need you today.` : "Nothing is waiting on you."}</p>
+          <p className="text-sm text-muted">{needs ? (needs === 1 ? "1 thing needs you today." : `${needs} things need you today.`) : "Nothing is waiting on you."}</p>
         </div>
 
         <form action="/chat" method="get" className="flex max-w-3xl gap-2">
@@ -87,7 +88,7 @@ export default async function TodayPage() {
         </form>
 
         <div className="grid max-w-5xl gap-6 md:grid-cols-2">
-          <Card title="Needs you" href={needs ? undefined : undefined}>
+          <Card title="Needs you">
             {approvals === null && drafts === null ? <Muted>Could not load.</Muted> : null}
             {approvals && approvals.length > 0 ? (
               <Row href="/review" label={`${approvals.length} outreach email${approvals.length === 1 ? "" : "s"} to approve`}>
