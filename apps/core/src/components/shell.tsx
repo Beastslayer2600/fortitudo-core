@@ -3,10 +3,12 @@ import type { ReactNode } from "react";
 import { signOut } from "@/auth";
 
 const NAV = [
-  { href: "/", label: "Chat" },
+  { href: "/", label: "Today" },
+  { href: "/chat", label: "Chat" },
   { href: "/drafts", label: "Drafts" },
   { href: "/review", label: "Review" },
   { href: "/jobs", label: "Jobs" },
+  { href: "/signal", label: "Signal" },
 ];
 
 /** The ambient room every Core page sits in: a warm light, slow rings and fine grain. Decorative only. */
@@ -24,7 +26,7 @@ export function CoreBackdrop() {
   );
 }
 
-export function Shell({ active, children }: { active: "chat" | "drafts" | "admin" | "jobs" | "review"; children: ReactNode }) {
+export function Shell({ active, children }: { active: "today" | "chat" | "drafts" | "admin" | "jobs" | "review" | "signal"; children: ReactNode }) {
   return (
     <div className="relative flex min-h-dvh flex-col pb-[env(safe-area-inset-bottom)]">
       <CoreBackdrop />
