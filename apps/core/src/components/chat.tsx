@@ -60,9 +60,10 @@ function ToolNote({ call }: { call: ToolCall }) {
   return <span className="tool tool-bad">{call.allowed ? `${call.name} failed` : `${call.name} refused`}</span>;
 }
 
-export function Chat() {
+export function Chat({ initial = "" }: { initial?: string } = {}) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState("");
+  // A question typed on the Today screen arrives here ready to send (it is not sent on its own).
+  const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [frontDesk, setFrontDesk] = useState<string | null>(null);
   const [link, setLink] = useState<LinkState>("unknown");

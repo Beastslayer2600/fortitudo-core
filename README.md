@@ -2,7 +2,7 @@
 
 One shared backend for every Fortitudo face: one database, one agent, one login.
 
-- `apps/core` — the Next.js app: the front door PWA (chat, drafts), the agent gateway at `POST /api/agent`, and `/admin`.
+- `apps/core` — the Next.js app: the front door PWA (Today, chat, drafts), the agent gateway at `POST /api/agent`, and `/admin`.
 - `packages/tokens` — the shared design tokens. Edit `src/index.ts`, then run `pnpm --filter @fortitudo/tokens build` to regenerate `tokens.css`.
 
 ## The Core face
@@ -73,3 +73,7 @@ pnpm typecheck
 The **Signal** page (owner only) shows your machines and your money in one place: how many workers are online (with a link to pause or resume them), whether the Signal factory on the PC is checking in, today's and this week's USDC earnings, each product's sales, the ideas queue with **Approve** / **Reject**, and the daily report. It is the same ideas queue as the Signal phone app, Telegram and fortitudo-local.
 
 Set `SIGNAL_URL` and `SIGNAL_ADMIN_TOKEN` in Vercel (see `.env.example`). The token is used on the server only and never reaches the browser; the page sends nothing to Signal but an idea id and approve/reject.
+
+## Today
+
+The home screen (`/`). One look at your COO day: what needs you (outreach emails to approve, drafts to finish, Signal ideas), the top Mzxit leads from mzxit-leads, your open tasks with due dates, and money & machines (Signal earnings, factory status, machines online, jobs running). The **Ask Fortitudo** box opens Chat (`/chat`) with your question ready to send. Each section loads on its own, so one that fails shows "Could not load" instead of breaking the screen.
