@@ -39,7 +39,7 @@ The chat screen has a **Front desk setting**: the https address of the front-des
 
 - Set: replies stream from the front desk, which can hand work to the slow agents and report status. Empty: the chat uses the core's own agent, as before.
 - Only `https://` addresses are accepted (the front door is https, so browsers block calls to plain http), plus `http://127.0.0.1` for local work.
-- The front door checks `/health` every 15 s. When the laptop is closed or unreachable it shows **Front desk offline** and stops sending. It never falls back silently to a different agent.
+- The front door checks `/health` every 15 s. When the front desk is unreachable the chat says so, and messages go onto the worker queue instead, for the PC (or any worker) to answer. It is slower, and each message stands alone. The chat labels every such answer as a job; it never switches agents silently.
 - The status board reads from the core (`/api/jobs`, `/api/drafts`), never from the front desk, so it stays readable when the laptop is off. It needs the job queue API.
 ## The job queue
 
@@ -76,4 +76,10 @@ Set `SIGNAL_URL` and `SIGNAL_ADMIN_TOKEN` in Vercel (see `.env.example`). The to
 
 ## Today
 
-The home screen (`/`). One look at your COO day: what needs you (outreach emails to approve, drafts to finish, Signal ideas), the top Mzxit leads from mzxit-leads, your open tasks with due dates, and money & machines (Signal earnings, factory status, machines online, jobs running). The **Ask Fortitudo** box opens Chat (`/chat`) with your question ready to send. Each section loads on its own, so one that fails shows "Could not load" instead of breaking the screen.
+The home screen (`/`). One look at your COO day: what needs you (outreach emails to approve, drafts to finish, Signal ideas), the top Mzxit leads from mzxit-leads, your open tasks (add one with a project and due date, tap the circle when it is done), what your machines finished this week, and money & machines (Signal earnings, factory status, which machine is offline and since when, jobs running). The **Ask Fortitudo** box opens Chat (`/chat`) with your question ready to send. Each section loads on its own, so one that fails shows "Could not load" instead of breaking the screen.
+
+## From a job to a draft
+
+A finished job has **Save to drafts**, which keeps its answer under a project. On a draft, **Approve** takes it off the waiting list and **Discard** deletes it for good (drafts only, never approved items). Nothing is published from Core.
+
+The front desk's hand-offs use two skills: `coo-post` (posts as COO of Mzxit or for the studio) and `fortitudo-draft` (everything else). The older `gert-social-post` and `general-draft` skills, written for the adviser role, stay on the Skills page but nothing routes to them.

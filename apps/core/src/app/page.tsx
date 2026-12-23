@@ -1,19 +1,23 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireOwner } from "@/auth";
 import { Shell } from "@/components/shell";
 import { db } from "@/db";
-import { contentItems, leadSnapshots, projects, tasks } from "@/db/schema";
+import { contentItems, leadSnapshots, projects } from "@/db/schema";
 import { listPending, pendingSummary } from "@/review/queue";
 import { getSignalOverview, signalConfigured } from "@/signal/client";
-import { activeJobCount, workerStatus } from "@/worker/service";
+import { addTaskAction, completeTaskAction } from "@/tasks/actions";
+import { listProjects, MAX_TITLE, openTasks } from "@/tasks/service";
+import { activeJobCount, recentlyFinished, workerStatus } from "@/worker/service";
+import { ErrorLine } from "./jobs/parts";
 
 export const dynamic = "force-dynamic";
 
 const TZ = "Africa/Johannesburg";
 const day = new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
 const short = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "short", timeZone: TZ });
+const seen = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const usd = (n: number) => (n > 0 && n < 1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`);
 
 /** One section failing (a table, Signal, the network) never takes the whole screen down. */
@@ -30,12 +34,13 @@ function greeting(now: Date) {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   await requireOwner();
+  const { error } = await searchParams;
   const d = db();
   const now = new Date();
 
-  const [approvals, drafts, leads, openTasks, machines, activeJobs, signal] = await Promise.all([
+  const [approvals, drafts, leads, todo, projectList, finished, machines, activeJobs, signal] = await Promise.all([
     safe(listPending(d).then((rows) => pendingSummary(rows))),
     safe(
       d
@@ -47,15 +52,9 @@ export default async function TodayPage() {
         .limit(3),
     ),
     safe(d.select().from(leadSnapshots).orderBy(asc(leadSnapshots.rank)).limit(5)),
-    safe(
-      d
-        .select({ id: tasks.id, title: tasks.title, kind: tasks.kind, due: tasks.due, project: projects.name })
-        .from(tasks)
-        .innerJoin(projects, eq(projects.id, tasks.projectId))
-        .where(and(eq(tasks.status, "open")))
-        .orderBy(sql`${tasks.due} asc nulls last`, desc(tasks.createdAt))
-        .limit(5),
-    ),
+    safe(openTasks(d)),
+    safe(listProjects(d)),
+    safe(recentlyFinished(d, now)),
     safe(workerStatus(d)),
     safe(activeJobCount(d)),
     signalConfigured() ? safe(getSignalOverview()) : Promise.resolve(null),
@@ -65,7 +64,9 @@ export default async function TodayPage() {
   const ideasWaiting = money?.ideas.filter((i) => i.status === "proposed").length ?? 0;
   const workers = machines?.workers.filter((w) => !w.revokedAt) ?? [];
   const online = workers.filter((w) => w.online).length;
-  const needs = (approvals?.length ?? 0) + (drafts?.length ?? 0) + ideasWaiting;
+  const offline = workers.filter((w) => !w.online);
+  const overdue = todo?.filter((t) => t.due && t.due < now).length ?? 0;
+  const needs = (approvals?.length ?? 0) + (drafts?.length ?? 0) + ideasWaiting + overdue;
   // Who to greet. Set OWNER_NAME in Vercel to change it.
   const name = (process.env.OWNER_NAME ?? "Gert").trim();
 
@@ -101,8 +102,20 @@ export default async function TodayPage() {
               </Row>
             ) : null}
             {ideasWaiting ? <Row href="/signal" label={`${ideasWaiting} Signal idea${ideasWaiting === 1 ? "" : "s"} to approve`}>Approve or reject on the Signal page</Row> : null}
+            {overdue ? <p className="text-gold">{overdue} overdue task{overdue === 1 ? "" : "s"}</p> : null}
             {needs === 0 && (approvals !== null || drafts !== null) ? <Muted>All clear.</Muted> : null}
           </Card>
+
+          {finished && finished.length > 0 ? (
+            <Card title="Finished this week" href="/jobs">
+              {finished.map((j) => (
+                <Link key={j.id} href={`/jobs/${j.id}`} className="flex items-baseline justify-between gap-3 border-b border-line pb-2 last:border-0 hover:text-headline">
+                  <span className="min-w-0 truncate">{j.prompt}</span>
+                  <span className="whitespace-nowrap text-sm text-muted">{short.format(j.updatedAt)}</span>
+                </Link>
+              ))}
+            </Card>
+          ) : null}
 
           <Card title="Mzxit leads" href="/review">
             {leads === null ? <Muted>Could not load.</Muted> : leads.length === 0 ? <Muted>No leads yet. mzxit-leads pushes its ranked list here.</Muted> : (
@@ -120,18 +133,43 @@ export default async function TodayPage() {
           </Card>
 
           <Card title="Open tasks">
-            {openTasks === null ? <Muted>Could not load.</Muted> : openTasks.length === 0 ? <Muted>No open tasks.</Muted> : (
+            {todo === null ? <Muted>Could not load.</Muted> : todo.length === 0 ? <Muted>No open tasks.</Muted> : (
               <ul className="flex flex-col">
-                {openTasks.map((t) => (
-                  <li key={t.id} className="flex items-baseline justify-between gap-3 border-b border-line py-2 last:border-0">
-                    <span>
+                {todo.map((t) => (
+                  <li key={t.id} className="flex items-center gap-3 border-b border-line py-1 last:border-0">
+                    <form action={completeTaskAction}>
+                      <input type="hidden" name="id" value={t.id} />
+                      <button type="submit" aria-label={`Mark done: ${t.title}`} title="Mark done" className="group grid size-11 place-items-center">
+                        <span className="size-5 rounded-full border border-gold/60 group-hover:bg-gold" />
+                      </button>
+                    </form>
+                    <span className="min-w-0 flex-1 break-words">
                       {t.title} <span className="text-sm text-muted">· {t.project}</span>
                     </span>
-                    <span className={`whitespace-nowrap text-sm ${t.due && t.due < now ? "text-gold" : "text-muted"}`}>{t.due ? short.format(t.due) : t.kind.replace("_", " ")}</span>
+                    {t.due ? <span className={`whitespace-nowrap text-sm ${t.due < now ? "text-gold" : "text-muted"}`}>{short.format(t.due)}</span> : null}
                   </li>
                 ))}
               </ul>
             )}
+            {projectList && projectList.length > 0 ? (
+              <form action={addTaskAction} className="flex flex-col gap-2 pt-2">
+                <input name="title" required maxLength={MAX_TITLE} placeholder="Add a task" aria-label="New task" autoComplete="off" className={field} />
+                <div className="flex flex-wrap gap-2">
+                  <select name="project" aria-label="Project" defaultValue="mzxit" className={`${field} min-w-0 flex-1`}>
+                    {projectList.map((p) => (
+                      <option key={p.slug} value={p.slug}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input type="date" name="due" aria-label="Due date (optional)" className={`${field} min-w-0 flex-1`} />
+                  <button type="submit" className="border border-gold/60 px-4 py-2 text-sm text-headline hover:bg-line">
+                    Add
+                  </button>
+                </div>
+                <ErrorLine error={error} />
+              </form>
+            ) : null}
           </Card>
 
           <Card title="Money & machines" href="/signal">
@@ -159,6 +197,11 @@ export default async function TodayPage() {
                 {activeJobs ? ` · ${activeJobs} job${activeJobs === 1 ? "" : "s"} running or queued` : ""}
               </p>
             ) : null}
+            {offline.map((w) => (
+              <p key={w.id} className="text-sm text-gold">
+                {w.name} is offline{w.lastSeenAt ? `, last seen ${seen.format(w.lastSeenAt)}` : ", never seen"}
+              </p>
+            ))}
           </Card>
         </div>
       </main>
@@ -168,7 +211,7 @@ export default async function TodayPage() {
 
 function Card({ title, href, children }: { title: string; href?: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border border-line p-5">
+    <section className="flex min-w-0 flex-col gap-3 border border-line p-5">
       <h2 className="label">{href ? <Link href={href} className="hover:text-text">{title} →</Link> : title}</h2>
       {children}
     </section>
@@ -183,5 +226,7 @@ function Row({ href, label, children }: { href: string; label: string; children?
     </Link>
   );
 }
+
+const field = "border border-line bg-transparent px-3 py-2 text-text";
 
 const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted">{children}</p>;

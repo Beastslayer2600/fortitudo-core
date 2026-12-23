@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cancelJobAction } from "../actions";
 
 type Ev = { id: number; attempt: number; seq: number; source: string; payload: ({ type: "progress"; note: string } | { type: "text"; text: string })[]; createdAt: string };
@@ -14,7 +14,8 @@ const DONE = ["done", "failed", "cancelled"];
 
 // Polls GET /api/jobs/{id}/events?after=<cursor> every 2.5 s. Everything is rendered
 // as React text (escaped), inside <pre>: job output is never treated as HTML.
-export function LiveJob({ id, first }: { id: string; first: View }) {
+// `children` (what to do with the answer) shows once the job is done.
+export function LiveJob({ id, first, children }: { id: string; first: View; children?: ReactNode }) {
   const [view, setView] = useState(first.job);
   const [attempts, setAttempts] = useState(first.attempts);
   const [events, setEvents] = useState(first.events);
@@ -85,6 +86,7 @@ export function LiveJob({ id, first }: { id: string; first: View }) {
         <section className="flex flex-col gap-2 border-t border-gold/60 pt-4">
           <h2 className="text-sm text-muted">Final output</h2>
           <pre className="whitespace-pre-wrap break-words font-sans text-sm text-headline">{view.result}</pre>
+          {view.status === "done" ? children : null}
         </section>
       ) : null}
     </div>

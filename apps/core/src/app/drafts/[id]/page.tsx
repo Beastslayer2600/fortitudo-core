@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { requireOwner } from "@/auth";
 import { Shell } from "@/components/shell";
 import { db } from "@/db";
+import { buttonClass } from "../../jobs/parts";
+import { approveDraftAction, discardDraftAction } from "../actions";
 import { contentItems, contentRevisions, projects } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +48,26 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
             {item.summary ? <p className="text-lg text-muted">{item.summary}</p> : null}
           </div>
           <div className="whitespace-pre-wrap font-serif text-lg leading-relaxed">{item.body || "(empty)"}</div>
+          {item.status === "draft" ? (
+            <div className="flex flex-wrap items-start gap-4 border-t border-line pt-6">
+              <form action={approveDraftAction}>
+                <input type="hidden" name="id" value={item.id} />
+                <button type="submit" className={buttonClass}>
+                  Approve
+                </button>
+              </form>
+              <details className="text-sm text-muted">
+                <summary className="cursor-pointer py-2 hover:text-text">Discard…</summary>
+                <form action={discardDraftAction} className="flex flex-col items-start gap-3 pt-2">
+                  <p>This deletes the draft and its revisions. It cannot be undone.</p>
+                  <input type="hidden" name="id" value={item.id} />
+                  <button type="submit" className={buttonClass}>
+                    Delete this draft
+                  </button>
+                </form>
+              </details>
+            </div>
+          ) : null}
         </article>
         <aside className="flex flex-col gap-4">
           <p className="label">Revisions</p>
@@ -57,7 +79,7 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
               </li>
             ))}
           </ol>
-          <p className="text-sm text-muted">Publishing arrives in Phase 3, as a button only you can press.</p>
+          <p className="text-sm text-muted">Approving takes it off your waiting list. Nothing is published from here: copy it and post it yourself.</p>
         </aside>
       </main>
     </Shell>

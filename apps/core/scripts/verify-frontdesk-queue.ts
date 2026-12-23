@@ -30,11 +30,14 @@ async function main() {
   const [glm] = await db.select().from(workerJobs).where(eq(workerJobs.id, ids.glm!));
   check("glm goes to a big worker, small fallback allowed", glm?.tier === "big" && glm.allowSmallFallback === true && glm.kind === "research_brief");
   const [content] = await db.select().from(workerJobs).where(eq(workerJobs.id, ids.content!));
-  check("content becomes a small social_post with the gert-social-post skill", content?.tier === "small" && content.kind === "social_post" && content.skill === "gert-social-post");
+  check("content becomes a small social_post with the coo-post skill", content?.tier === "small" && content.kind === "social_post" && content.skill === "coo-post");
   check("the task is stored unchanged as the prompt", content?.prompt === "Draft three ideas for a post about saving (content).");
   check("the skill text is assembled into the system prompt", !!content?.system && content.system.length > 100);
 
-  // Refusals: same guard as the old queue.
+  const [helper] = await db.select().from(workerJobs).where(eq(workerJobs.id, ids.helper!));
+  check("no hand-off writes as a financial adviser any more", [glm, content, helper].every((j) => !!j && !/FSP|Liberty|is a financial adviser/.test(j.system)));
+
+  // Refusals: same guard as the front desk and the workers.
   const refused = async (agent: unknown, task: unknown) => {
     const r = await createFrontdeskJob(db, agent, task);
     return "error" in r ? r.status : 0;
