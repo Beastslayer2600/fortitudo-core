@@ -87,6 +87,14 @@
   .core-nav-i { padding: 0 0.7rem; font-size: 0.82rem; }
   .core-brand span.font-serif { display: none; }
 }
+/* Phones: seven items must fit the screen. Today is home, so the mark goes; on a very narrow phone the bar itself scrolls. */
+@media (max-width: 520px) {
+  .core-brand { display: none; }
+  .core-nav { flex: 1; min-width: 0; justify-content: space-between; gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .core-nav::-webkit-scrollbar { display: none; }
+  .core-nav-i { flex: none; padding: 0 0.36rem; font-size: 0.8rem; }
+  .core-nav-i[aria-current="page"] { padding: 0 0.7rem; }
+}
 
 .core-page { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; }
 .core-page > main > * { animation: rise 0.7s var(--ease-calm) both; }
@@ -125,7 +133,8 @@
 .orb[data-state="core"] { filter: hue-rotate(-8deg) saturate(0.85); }
 
 /* ---------- chat layout ---------- */
-.chat { display: flex; flex: 1; flex-direction: column; padding: 0 var(--spacing-gutter); }
+/* clip: the composer's full-width fade must not make the page scroll sideways */
+.chat { display: flex; flex: 1; flex-direction: column; padding: 0 var(--spacing-gutter); overflow-x: clip; }
 .chat-scroll { display: flex; flex: 1; flex-direction: column; gap: 1.5rem; width: 100%; max-width: 54rem; margin: 0 auto; padding: 2rem 0 1.5rem; }
 
 .glass {
@@ -295,7 +304,6 @@ a.tool-gold:hover { border-color: var(--color-gold); }
   background: linear-gradient(180deg, transparent, var(--color-base) 42%);
 }
 .composer:focus-within { border-color: rgba(184, 151, 90, 0.55); box-shadow: 0 0 0 4px rgba(184, 151, 90, 0.1), 0 24px 50px -20px rgba(0, 0, 0, 0.9), 0 0 40px -14px var(--gold-glow); }
-.composer[data-off] .composer-in::placeholder { color: var(--bad); opacity: 0.8; }
 .composer-in { flex: 1; min-height: 2.9rem; max-height: 12rem; resize: none; background: transparent; border: 0; padding: 0.7rem 0.8rem; color: var(--color-text); font-size: 1rem; line-height: 1.5; }
 .composer-in:focus { outline: none; box-shadow: none !important; }
 .composer-in::placeholder { color: var(--color-muted); }

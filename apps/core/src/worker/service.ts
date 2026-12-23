@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
-import { clientDetail } from "@/jobs/guard";
+import { and, asc, desc, eq, gt, gte, inArray, sql } from "drizzle-orm";
+import { jobDetail } from "@/jobs/guard";
 import {
   workerControl,
   workerJobAttempts,
@@ -41,7 +41,7 @@ export async function assembleJob(db: Db, input: JobInput): Promise<Failure | As
   if (typeof input.prompt !== "string") return { error: "Write a prompt." };
   const badPrompt = checkPrompt(input.prompt);
   if (badPrompt) return { error: badPrompt };
-  const what = clientDetail(input.prompt);
+  const what = jobDetail(input.prompt);
   if (what) return { error: `The prompt looks like it contains ${what}. Client detail never goes into a job.` };
   const maxTokens = input.maxTokens === undefined || input.maxTokens === "" ? DEFAULT_MAX_TOKENS[kind] : Number(input.maxTokens);
   if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > MAX_TOKENS_LIMIT) return { error: `Max tokens must be 1 to ${MAX_TOKENS_LIMIT}.` };
@@ -74,6 +74,16 @@ export async function listJobs(db: Db) {
     .from(workerJobs)
     .orderBy(desc(workerJobs.createdAt))
     .limit(50);
+}
+
+/** Finished work from the last week, newest first, for the Today screen. */
+export async function recentlyFinished(db: Db, now = new Date(), limit = 4) {
+  return db
+    .select({ id: workerJobs.id, prompt: workerJobs.prompt, updatedAt: workerJobs.updatedAt })
+    .from(workerJobs)
+    .where(and(eq(workerJobs.status, "done"), gte(workerJobs.updatedAt, new Date(now.getTime() - 7 * 86_400_000))))
+    .orderBy(desc(workerJobs.updatedAt))
+    .limit(limit);
 }
 
 /** Everything the live view needs. `after` is an event cursor (the event row id), 0 for all. */

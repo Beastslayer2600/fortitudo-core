@@ -7,10 +7,12 @@ import { StatusBoard } from "@/components/status-board";
 import { FRONTDESK_STORE, normalizeBaseUrl, parseSseChunk, toolNote } from "@/lib/frontdesk";
 
 type ToolCall = { name: string; allowed: boolean; ok: boolean; note?: string };
-type Turn = { role: "user" | "assistant"; text: string; tools?: ToolCall[]; failed?: boolean };
+type Turn = { role: "user" | "assistant"; text: string; tools?: ToolCall[]; failed?: boolean; waitingFor?: string };
 type LinkState = "unknown" | "online" | "offline";
 
 const STORE = "fortitudo-chat";
+/** How long the chat watches a queued job before leaving it to the Jobs screen. */
+const JOB_WAIT_MS = 10 * 60_000;
 
 type RunView = { status: "working" | "done"; outcome: string; reply: string | null; toolsCalled: ToolCall[] };
 
@@ -54,6 +56,13 @@ function ToolNote({ call }: { call: ToolCall }) {
       </Link>
     );
   }
+  if (call.name === "queued_job" && call.note) {
+    return (
+      <Link href={`/jobs/${call.note}`} className="tool tool-gold">
+        Job on your PC · open
+      </Link>
+    );
+  }
   if (call.name === "read_content" && call.ok) return <span className="tool">Read content</span>;
   if (call.name === "hand_off" && call.ok) return <span className="tool tool-gold">Handed off{call.note ? ` · ${call.note}` : ""}</span>;
   if ((call.name === "get_status" || call.name === "get_job") && call.ok) return <span className="tool">Checked status</span>;
@@ -72,14 +81,24 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
   const [urlError, setUrlError] = useState("");
   const [boardKey, setBoardKey] = useState(0);
   const end = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
 
   useEffect(() => {
-    setTurns(load());
+    mounted.current = true;
+    const earlier = load();
+    setTurns(earlier);
+    // Answers that were still on their way when the chat was closed.
+    for (const t of earlier) if (t.waitingFor) void watchJob(t.waitingFor);
     const saved = loadFrontDesk();
     setFrontDesk(saved);
     setUrlInput(saved ?? "");
+    return () => {
+      mounted.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    if (!turns.length) return; // before the saved chat has loaded: do not overwrite it with nothing
     try {
       sessionStorage.setItem(STORE, JSON.stringify(turns.slice(-40)));
     } catch {}
@@ -152,7 +171,7 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
       });
     } catch {
       setLink("offline");
-      throw new Error("Front desk offline. Your laptop is closed or out of reach. The status board below still shows the queue.");
+      throw new Error("The front desk just went offline. Send it again and it goes to your PC as a job.");
     }
     if (!res.ok || !res.body) throw new Error(`The front desk returned ${res.status}.`);
     setLink("online");
@@ -180,6 +199,41 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
     patch((x) => ({ ...x, text: x.text || "(no reply)" }));
   }
 
+  // The front desk is offline: queue the message as a job. The PC fetches jobs itself,
+  // so this needs no tunnel. The chat says so; it never pretends to be the front desk.
+  // Each message stands alone: a job does not carry the chat.
+  async function sendAsJob(message: string) {
+    const res = await fetch("/api/local-ai/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ agent: "helper", task: message }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.id) throw new Error(data.error ?? `The queue returned ${res.status}.`);
+    const id = String(data.id);
+    setBoardKey((k) => k + 1);
+    setTurns((t) => [...t, { role: "assistant", text: "Queued for your PC. It checks for work every 15 seconds.", tools: [{ name: "queued_job", allowed: true, ok: true, note: id }], waitingFor: id }]);
+    void watchJob(id);
+  }
+
+  // Fills in a queued job's answer when it arrives. The chat stays usable meanwhile.
+  async function watchJob(id: string) {
+    const show = (text: string, end = false, failed = false) =>
+      setTurns((t) => t.map((x) => (x.waitingFor === id ? { ...x, text, failed, ...(end ? { waitingFor: undefined } : {}) } : x)));
+    const started = Date.now();
+    while (mounted.current && Date.now() - started < JOB_WAIT_MS) {
+      const r = await fetch(`/api/local-ai/jobs/${id}`, { cache: "no-store" }).catch(() => null);
+      if (r?.ok) {
+        const job = (await r.json()) as { status: string; result: string | null };
+        if (job.status === "running") show("Your PC is working on it.");
+        if (job.status === "done") return show(job.result || "(no reply)", true);
+        if (job.status === "failed") return show("The job did not finish. Open it to see why.", true, true);
+      } else if (r?.status === 404) return show("That job no longer exists.", true, true);
+      await new Promise((done) => setTimeout(done, 4000));
+    }
+    if (mounted.current) show("Still in the queue. The answer will be on the Today and Jobs screens.", true);
+  }
+
   async function sendToCore(message: string, history: Turn[]) {
     const res = await fetch("/api/agent", {
       method: "POST",
@@ -202,7 +256,8 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
     setDraft("");
     setBusy(true);
     try {
-      if (frontDesk) await sendToFrontDesk(frontDesk, message, history);
+      if (frontDesk && link === "offline") await sendAsJob(message);
+      else if (frontDesk) await sendToFrontDesk(frontDesk, message, history);
       else await sendToCore(message, history);
     } catch (err) {
       const text = err instanceof Error ? err.message : "The request failed.";
@@ -224,12 +279,12 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
   const STATE_T: Record<OrbState, string> = { busy: "Working", core: "Core agent", online: "Online", offline: "Offline", checking: "Checking" };
   const STATE_S: Record<OrbState, string> = {
     busy: frontDesk ? "The front desk is replying." : "Running on your PC. This can take a minute or two.",
-    core: "Talking to the core's own agent. Add the front desk to reach your laptop.",
-    online: "Your laptop's front desk is listening.",
-    offline: "Your laptop is closed or out of reach. The status board still reads from the core.",
-    checking: "Reaching your laptop…",
+    core: "Talking to the core's own agent. Add the front desk for faster replies.",
+    online: "The front desk is listening.",
+    offline: "Messages go to your PC as jobs instead. Slower, and each one stands alone.",
+    checking: "Reaching the front desk…",
   };
-  const IDEAS = ["Give me five angles for a guide on emergency funds", "Draft page copy for the Fortitudo Studio homepage", "What is already written and waiting in drafts?"];
+  const IDEAS = ["Draft a short LinkedIn post on why messy data costs a business money", "Give me an agenda for a 30-minute first meeting with a new client", "Draft page copy for the Fortitudo Studio homepage"];
 
   return (
     <main className="chat">
@@ -255,7 +310,7 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
         {settingsOpen ? (
           <form onSubmit={saveFrontDesk} className="glass settings rise">
             <label htmlFor="frontdesk-url" className="text-sm text-muted">
-              Front desk address. The https address Tailscale Serve gives your laptop. Leave empty to chat with the core&apos;s own agent.
+              Front desk address. The https address Tailscale Serve gives the machine it runs on. Leave empty to chat with the core&apos;s own agent.
             </label>
             <input
               id="frontdesk-url"
@@ -289,10 +344,10 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
             <h1>
               What are we <em>building</em> today?
             </h1>
-            <p>Ask for angles on a guide, a draft of page copy, or a look at what is already written. Drafts land in Drafts. You publish.</p>
+            <p>Ask for a post, a plan, an agenda or page copy. You check it and you publish.</p>
             <div className="ideas">
               {IDEAS.map((idea, i) => (
-                <button key={idea} type="button" className="idea" style={{ ["--i" as string]: i }} onClick={() => setDraft(idea)} disabled={offline}>
+                <button key={idea} type="button" className="idea" style={{ ["--i" as string]: i }} onClick={() => setDraft(idea)}>
                   {idea}
                 </button>
               ))}
@@ -328,13 +383,13 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
               <i />
               <i />
             </span>
-            {frontDesk ? "Front desk is replying" : "Working on your PC · this can take a minute or two"}
+            {offline ? "Sending to your PC" : frontDesk ? "Front desk is replying" : "Working on your PC · this can take a minute or two"}
           </div>
         ) : null}
         <div ref={end} />
       </div>
 
-      <form onSubmit={send} className="composer" data-off={offline || undefined}>
+      <form onSubmit={send} className="composer">
         <label htmlFor="message" className="sr-only">
           Message
         </label>
@@ -344,10 +399,10 @@ export function Chat({ initial = "" }: { initial?: string } = {}) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKey}
-          placeholder={offline ? "Front desk offline" : frontDesk ? "Write to the front desk" : "Write to the agent"}
+          placeholder={offline ? "Write to your PC" : frontDesk ? "Write to the front desk" : "Write to the agent"}
           className="composer-in [field-sizing:content]"
         />
-        <button type="submit" disabled={busy || !draft.trim() || offline} className="composer-send" aria-label="Send">
+        <button type="submit" disabled={busy || !draft.trim()} className="composer-send" aria-label="Send">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

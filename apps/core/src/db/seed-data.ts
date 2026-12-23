@@ -13,6 +13,7 @@ Character. A man of principles, grounded and calm, with authority that is softly
 Line. "Strength to build it, patience to keep it."`;
 
 const PROJECTS = [
+  { slug: "mzxit", name: "Mzxit" },
   { slug: "advising", name: "Advising" },
   { slug: "web-design", name: "Web design" },
   { slug: "craft-studio", name: "Craft studio" },

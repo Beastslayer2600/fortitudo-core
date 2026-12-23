@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
 const notAllowed = () => NextResponse.json({ error: "Not allowed." }, { status: 401 });
 
 // POST /api/local-ai/jobs  { agent: "glm" | "content" | "helper", task: string }  ->  { id }
-// Front desk token only. Puts the task on the worker queue that the PC and laptop workers claim from.
+// The front desk, or the signed-in owner (Chat uses it when the front desk is offline). Puts the task on the worker queue that the PC and laptop workers claim from.
 export async function POST(req: Request) {
-  if ((await callerOf(req)) !== "frontdesk") return notAllowed();
+  const caller = await callerOf(req);
+  if (caller !== "frontdesk" && caller !== "owner") return notAllowed();
   let body: { agent?: unknown; task?: unknown };
   try {
     body = await req.json();

@@ -13,11 +13,11 @@ type Route = { kind: Kind; skill: string; tier: Tier; allowSmallFallback: boolea
 
 export const AGENT_ROUTES: Record<JobAgent, Route> = {
   // Heavy drafting or analysis: a big worker, but a small one may take it if no big one is free.
-  glm: { kind: "research_brief", skill: "general-draft", tier: "big", allowSmallFallback: true },
+  glm: { kind: "research_brief", skill: "fortitudo-draft", tier: "big", allowSmallFallback: true },
   // Public content drafts.
-  content: { kind: "social_post", skill: "gert-social-post", tier: "small", allowSmallFallback: false },
+  content: { kind: "social_post", skill: "coo-post", tier: "small", allowSmallFallback: false },
   // Small chores.
-  helper: { kind: "research_brief", skill: "general-draft", tier: "small", allowSmallFallback: false },
+  helper: { kind: "research_brief", skill: "fortitudo-draft", tier: "small", allowSmallFallback: false },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
